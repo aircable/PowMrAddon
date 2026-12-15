@@ -5,6 +5,7 @@ publishes Home Assistant MQTT discovery entities.
 
 ## Configuration
 
+- `inverter_profile`: choose `hvm12kp` for POW-HVM12KP (SUB and SBU only), or `legacy` for the original inverter.
 - `inverter_host`: hostname or IP of the AIRminiP5 bridge
 - `inverter_port`: TCP port on the bridge, usually `3333`
 - `poll_interval_seconds`: polling cadence

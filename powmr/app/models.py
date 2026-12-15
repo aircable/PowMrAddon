@@ -18,3 +18,4 @@ class RuntimeConfig:
     device_id: str
     debug_logging: bool
     safe_output_source_priority: str
+    inverter_profile: str = "legacy"

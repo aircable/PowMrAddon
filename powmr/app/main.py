@@ -22,6 +22,10 @@ OUTPUT_SOURCE_COMMANDS = {
     "solar_utility_battery": "POP01",
     "solar_battery_utility": "POP02",
 }
+HVM12KP_OUTPUT_SOURCE_COMMANDS = {
+    "solar_utility_battery": "POP00",
+    "solar_battery_utility": "POP01",
+}
 
 CHARGER_SOURCE_COMMANDS = {
     "solar_first": "PCP01",
@@ -65,8 +69,8 @@ def main() -> int:
         while not stop_requested:
             started = time.monotonic()
             try:
-                process_pending_commands(command_queue, inverter, mqtt, health)
-                metrics = collect_metrics(inverter)
+                process_pending_commands(command_queue, inverter, mqtt, health, config.inverter_profile)
+                metrics = collect_metrics(inverter, config.inverter_profile)
                 health["link_ok"] = True
                 health["telemetry_stale"] = False
                 health["last_successful_poll"] = now_iso()
@@ -75,7 +79,7 @@ def main() -> int:
 
                 if health["failover_pending"]:
                     if apply_pending_failover(inverter, metrics, health, config):
-                        last_metrics = collect_metrics(inverter)
+                        last_metrics = collect_metrics(inverter, config.inverter_profile)
                         metrics = last_metrics
                         health["failover_pending"] = False
                         health["failover_applied"] = True
@@ -89,8 +93,8 @@ def main() -> int:
                 mark_poll_failure(health, exc, config)
                 if health["failover_pending"] and time.monotonic() - failover_last_attempt_monotonic >= 60:
                     try:
-                        apply_failover_command(inverter, config.safe_output_source_priority, health, source="stale_link")
-                        refreshed = collect_metrics(inverter)
+                        apply_failover_command(inverter, config.safe_output_source_priority, health, source="stale_link", profile=config.inverter_profile)
+                        refreshed = collect_metrics(inverter, config.inverter_profile)
                         health["last_successful_poll"] = now_iso()
                         health["link_ok"] = True
                         health["telemetry_stale"] = False
@@ -117,41 +121,42 @@ def main() -> int:
     return 0
 
 
-def collect_metrics(inverter: InverterClient) -> dict[str, object]:
+def collect_metrics(inverter: InverterClient, profile: str = "legacy") -> dict[str, object]:
     qpigs = parse_qpigs(inverter.query("QPIGS"))
-    qpigs.update(parse_qpiri(inverter.query("QPIRI")))
+    qpigs.update(parse_qpiri(inverter.query("QPIRI"), profile))
     qpigs["mode"] = parse_qmod(inverter.query("QMOD"))
     return apply_derived_metrics(qpigs)
 
 
-def process_pending_commands(command_queue: Queue[tuple[str, str]], inverter: InverterClient, mqtt: MqttPublisher, health: dict[str, object]) -> None:
+def process_pending_commands(command_queue: Queue[tuple[str, str]], inverter: InverterClient, mqtt: MqttPublisher, health: dict[str, object], profile: str = "legacy") -> None:
     while True:
         try:
             object_id, value = command_queue.get_nowait()
         except Empty:
             return
 
-        command = map_command(object_id, value)
-        LOG.info("Applying inverter command %s for %s=%s", command, object_id, value)
         try:
+            command = map_command(object_id, value, profile)
+            LOG.info("Applying inverter command %s for %s=%s", command, object_id, value)
             inverter.query(command)
         except InverterError as exc:
-            LOG.warning("Inverter rejected command %s: %s", command, exc)
+            LOG.warning("Inverter command rejected for %s=%s: %s", object_id, value, exc)
             update_command_health(health, object_id, value, f"error: {exc}")
             continue
 
-        refreshed = collect_metrics(inverter)
+        refreshed = collect_metrics(inverter, profile)
         health["failover_applied"] = False
         update_command_health(health, object_id, value, "applied")
         mqtt.publish_state(build_state_payload(refreshed, health))
         LOG.info("Applied inverter command %s successfully", command)
 
 
-def map_command(object_id: str, value: str) -> str:
+def map_command(object_id: str, value: str, profile: str = "legacy") -> str:
     if object_id == "output_source_priority":
-        if value not in OUTPUT_SOURCE_COMMANDS:
+        commands = HVM12KP_OUTPUT_SOURCE_COMMANDS if profile == "hvm12kp" else OUTPUT_SOURCE_COMMANDS
+        if value not in commands:
             raise InverterError(f"Unsupported output source priority: {value}")
-        return OUTPUT_SOURCE_COMMANDS[value]
+        return commands[value]
     if object_id == "charger_source_priority":
         if value not in CHARGER_SOURCE_COMMANDS:
             raise InverterError(f"Unsupported charger source priority: {value}")
@@ -181,6 +186,7 @@ def load_config() -> RuntimeConfig:
         device_id=require_env("POWMR_DEVICE_ID"),
         debug_logging=os.getenv("POWMR_DEBUG_LOGGING", "false").lower() in {"1", "true", "yes", "on"},
         safe_output_source_priority=require_env("POWMR_SAFE_OUTPUT_SOURCE_PRIORITY"),
+        inverter_profile=os.getenv("POWMR_INVERTER_PROFILE", "legacy"),
     )
 
 
@@ -241,12 +247,12 @@ def apply_pending_failover(inverter: InverterClient, metrics: dict[str, object],
     if current == desired:
         update_command_health(health, "output_source_priority", desired, "already_safe")
         return True
-    apply_failover_command(inverter, desired, health, source="stale_link_recovery")
+    apply_failover_command(inverter, desired, health, source="stale_link_recovery", profile=config.inverter_profile)
     return True
 
 
-def apply_failover_command(inverter: InverterClient, desired: str, health: dict[str, object], source: str) -> None:
-    command = OUTPUT_SOURCE_COMMANDS[desired]
+def apply_failover_command(inverter: InverterClient, desired: str, health: dict[str, object], source: str, profile: str = "legacy") -> None:
+    command = map_command("output_source_priority", desired, profile)
     LOG.warning("Applying safe failover command %s because %s", command, source)
     inverter.query(command)
     update_command_health(health, "output_source_priority", desired, f"failover_applied:{source}")

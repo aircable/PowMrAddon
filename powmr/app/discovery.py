@@ -11,7 +11,7 @@ def build_discovery_messages(config: RuntimeConfig) -> list[tuple[str, dict[str,
     device = {
         "identifiers": [config.device_id],
         "manufacturer": "PowMr",
-        "model": "POS-HVM6.2M-48V-N",
+        "model": "POW-HVM12KP" if config.inverter_profile == "hvm12kp" else "POS-HVM6.2M-48V-N",
         "name": config.device_name,
     }
 
@@ -110,7 +110,7 @@ def build_discovery_messages(config: RuntimeConfig) -> list[tuple[str, dict[str,
             "output_source_priority",
             "PowMr Output Source Priority",
             "output_source_priority",
-            ["utility_solar_battery", "solar_utility_battery", "solar_battery_utility"],
+            (["solar_utility_battery", "solar_battery_utility"] if config.inverter_profile == "hvm12kp" else ["utility_solar_battery", "solar_utility_battery", "solar_battery_utility"]),
             "mdi:transmission-tower-export",
         ),
         select_payload(

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17
+
+- Added an opt-in HVM12KP profile for the observed SUB/SBU priority codes and commands.
+- Restricted HVM12KP output priority discovery to SUB and SBU, including failover handling.
+
 ## 0.1.16
 
 - Fixed the add-on build metadata so Supervisor provides a valid Home Assistant base image during local builds.

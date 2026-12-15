@@ -14,6 +14,7 @@ else
 fi
 
 export POWMR_INVERTER_HOST="$(bashio::config 'inverter_host')"
+export POWMR_INVERTER_PROFILE="$(bashio::config 'inverter_profile')"
 export POWMR_INVERTER_PORT="$(bashio::config 'inverter_port')"
 export POWMR_POLL_INTERVAL_SECONDS="$(bashio::config 'poll_interval_seconds')"
 export POWMR_STALE_LINK_SECONDS="$(bashio::config 'stale_link_seconds')"

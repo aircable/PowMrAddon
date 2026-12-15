@@ -152,7 +152,7 @@ def parse_qmod(payload: str) -> str:
     return mapping.get(code, code or "unknown")
 
 
-def parse_qpiri(payload: str) -> dict[str, Any]:
+def parse_qpiri(payload: str, profile: str = "legacy") -> dict[str, Any]:
     parts = payload.strip().split()
     if len(parts) < len(QPIRI_FIELDS):
         raise ValueError(f"Expected at least {len(QPIRI_FIELDS)} QPIRI fields, got {len(parts)}")
@@ -175,7 +175,7 @@ def parse_qpiri(payload: str) -> dict[str, Any]:
         "max_ac_charging_current": _to_int(raw["max_ac_charging_current"]),
         "max_charging_current": _decode_max_charging_current(raw["max_charging_current"]),
         "input_voltage_range": _decode_input_voltage_range(raw["input_voltage_range"]),
-        "output_source_priority": _decode_output_source_priority(raw["output_source_priority"]),
+        "output_source_priority": _decode_output_source_priority(raw["output_source_priority"], profile),
         "charger_source_priority": _decode_charger_source_priority(raw["charger_source_priority"]),
         "max_parallel_units": _to_int(raw["max_parallel_units"]),
         "machine_type": _decode_machine_type(raw["machine_type"]),
@@ -239,7 +239,9 @@ def _decode_input_voltage_range(value: str) -> str:
     return {"0": "appliance", "1": "ups"}.get(value, value)
 
 
-def _decode_output_source_priority(value: str) -> str:
+def _decode_output_source_priority(value: str, profile: str = "legacy") -> str:
+    if profile == "hvm12kp":
+        return {"0": "solar_utility_battery", "1": "solar_battery_utility"}.get(value, value)
     return {
         "0": "utility_solar_battery",
         "1": "solar_utility_battery",

@@ -1,5 +1,5 @@
 name: PowMr Inverter
-version: "0.1.16"
+version: "0.1.17"
 slug: powmr
 description: Poll a PowMr inverter over AIRcable's MiniP5 (https://aircable.co) TCP and publish Home Assistant MQTT discovery entities.
 url: https://github.com/aircable/PowMrAddon
@@ -16,6 +16,7 @@ host_network: true
 services:
   - mqtt:want
 options:
+  inverter_profile: legacy
   inverter_host: airminip5_6d94.local
   inverter_port: 3333
   poll_interval_seconds: 5
@@ -30,6 +31,7 @@ options:
   safe_output_source_priority: solar_utility_battery
   debug_logging: false
 schema:
+  inverter_profile: list(legacy|hvm12kp)
   inverter_host: str
   inverter_port: port
   poll_interval_seconds: int(2,)
